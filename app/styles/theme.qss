@@ -1,0 +1,480 @@
+/*
+ * ══════════════════════════════════════════════════════════════
+ *  BestAIImageCreator — Premium Dark Theme
+ *  Designed for a professional AI image generation experience.
+ *
+ *  Color Palette:
+ *    Background:  #0f0f1a  (deep space)
+ *    Surface:     #1a1a2e  (charcoal)
+ *    Surface Alt: #22223a  (lighter charcoal)
+ *    Border:      #2d2d4a  (subtle border)
+ *    Text:        #e8e8f0  (soft white)
+ *    Text Muted:  #7a7a9a  (muted lavender)
+ *    Accent:      #4361ee  (electric blue)
+ *    Accent Hover:#5a7bff  (bright blue)
+ *    Accent Alt:  #7209b7  (deep purple)
+ *    Success:     #06d6a0  (mint green)
+ *    Error:       #ef476f  (coral red)
+ *    Warning:     #ffd166  (warm yellow)
+ * ══════════════════════════════════════════════════════════════
+ */
+
+
+/* ── Global ──────────────────────────────────────────────────── */
+
+QWidget {
+    background-color: #0f0f1a;
+    color: #e8e8f0;
+    font-family: "Segoe UI", "Inter", "SF Pro Display", sans-serif;
+    font-size: 13px;
+}
+
+QMainWindow {
+    background-color: #0f0f1a;
+}
+
+
+/* ── Scrollbars ──────────────────────────────────────────────── */
+
+QScrollBar:vertical {
+    background: #0f0f1a;
+    width: 8px;
+    margin: 0;
+    border-radius: 4px;
+}
+QScrollBar::handle:vertical {
+    background: #2d2d4a;
+    border-radius: 4px;
+    min-height: 30px;
+}
+QScrollBar::handle:vertical:hover {
+    background: #4361ee;
+}
+QScrollBar::add-line:vertical,
+QScrollBar::sub-line:vertical {
+    height: 0;
+}
+QScrollBar:horizontal {
+    background: #0f0f1a;
+    height: 8px;
+    margin: 0;
+    border-radius: 4px;
+}
+QScrollBar::handle:horizontal {
+    background: #2d2d4a;
+    border-radius: 4px;
+    min-width: 30px;
+}
+QScrollBar::handle:horizontal:hover {
+    background: #4361ee;
+}
+QScrollBar::add-line:horizontal,
+QScrollBar::sub-line:horizontal {
+    width: 0;
+}
+
+
+/* ── Settings Panel (Left Sidebar) ───────────────────────────── */
+
+#settingsPanel {
+    background-color: #13132a;
+    border-right: 1px solid #2d2d4a;
+}
+
+#settingsHeader {
+    font-size: 16px;
+    font-weight: 700;
+    color: #e8e8f0;
+    padding: 4px 0 8px 0;
+    letter-spacing: 0.5px;
+}
+
+#settingLabel {
+    font-size: 12px;
+    font-weight: 600;
+    color: #b0b0d0;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+    padding: 2px 0;
+}
+
+#settingsHint {
+    font-size: 11px;
+    color: #5a5a7a;
+    padding: 0;
+    margin: 0;
+}
+
+#settingsDivider {
+    color: #2d2d4a;
+    margin: 4px 0;
+}
+
+/* Combo Box */
+#resolutionCombo {
+    background-color: #1a1a2e;
+    border: 1px solid #2d2d4a;
+    border-radius: 8px;
+    padding: 8px 12px;
+    color: #e8e8f0;
+    font-size: 12px;
+}
+#resolutionCombo:hover {
+    border-color: #4361ee;
+}
+#resolutionCombo::drop-down {
+    border: none;
+    padding-right: 12px;
+}
+#resolutionCombo QAbstractItemView {
+    background-color: #1a1a2e;
+    border: 1px solid #2d2d4a;
+    border-radius: 8px;
+    color: #e8e8f0;
+    selection-background-color: #4361ee;
+    padding: 4px;
+}
+
+/* Sliders */
+QSlider::groove:horizontal {
+    background: #2d2d4a;
+    height: 6px;
+    border-radius: 3px;
+}
+QSlider::handle:horizontal {
+    background: #4361ee;
+    width: 16px;
+    height: 16px;
+    margin: -5px 0;
+    border-radius: 8px;
+}
+QSlider::handle:horizontal:hover {
+    background: #5a7bff;
+}
+QSlider::sub-page:horizontal {
+    background: qlineargradient(x1:0, y1:0, x2:1, y2:0,
+        stop:0 #4361ee, stop:1 #7209b7);
+    border-radius: 3px;
+}
+
+/* Spin Boxes */
+QSpinBox, QDoubleSpinBox {
+    background-color: #1a1a2e;
+    border: 1px solid #2d2d4a;
+    border-radius: 6px;
+    padding: 4px 8px;
+    color: #e8e8f0;
+}
+QSpinBox:hover, QDoubleSpinBox:hover {
+    border-color: #4361ee;
+}
+QSpinBox::up-button, QDoubleSpinBox::up-button,
+QSpinBox::down-button, QDoubleSpinBox::down-button {
+    width: 16px;
+    border: none;
+    background: transparent;
+}
+
+/* Seed Input */
+#seedInput {
+    background-color: #1a1a2e;
+    border: 1px solid #2d2d4a;
+    border-radius: 8px;
+    padding: 8px 12px;
+    color: #e8e8f0;
+    font-family: "Cascadia Code", "Consolas", monospace;
+    font-size: 13px;
+}
+#seedInput:hover {
+    border-color: #4361ee;
+}
+#seedInput:focus {
+    border-color: #4361ee;
+    background-color: #1e1e38;
+}
+
+/* Random Seed Button */
+#randomSeedButton {
+    background-color: #1a1a2e;
+    border: 1px solid #2d2d4a;
+    border-radius: 8px;
+    font-size: 16px;
+    color: #e8e8f0;
+}
+#randomSeedButton:hover {
+    background-color: #4361ee;
+    border-color: #4361ee;
+}
+
+/* Reset Button */
+#resetButton {
+    background-color: transparent;
+    border: 1px solid #2d2d4a;
+    border-radius: 8px;
+    padding: 8px 16px;
+    color: #7a7a9a;
+    font-size: 12px;
+}
+#resetButton:hover {
+    background-color: #1a1a2e;
+    border-color: #4361ee;
+    color: #e8e8f0;
+}
+
+/* GPU Info */
+#gpuInfoLabel {
+    font-size: 11px;
+    color: #06d6a0;
+    padding: 8px;
+    background-color: rgba(6, 214, 160, 0.08);
+    border: 1px solid rgba(6, 214, 160, 0.15);
+    border-radius: 8px;
+}
+
+/* Checkbox */
+QCheckBox {
+    spacing: 8px;
+    color: #e8e8f0;
+    font-size: 13px;
+}
+QCheckBox::indicator {
+    width: 18px;
+    height: 18px;
+    border-radius: 4px;
+    border: 2px solid #2d2d4a;
+    background-color: #1a1a2e;
+}
+QCheckBox::indicator:checked {
+    background-color: #4361ee;
+    border-color: #4361ee;
+}
+QCheckBox::indicator:hover {
+    border-color: #4361ee;
+}
+
+
+/* ── Image Viewer (Center) ───────────────────────────────────── */
+
+#imageViewer {
+    background-color: #0a0a15;
+    border: none;
+}
+
+#imageScrollArea {
+    background-color: #0a0a15;
+    border: none;
+}
+
+#imageLabel {
+    background-color: #0a0a15;
+}
+
+/* Context Menu */
+#imageContextMenu {
+    background-color: #1a1a2e;
+    border: 1px solid #2d2d4a;
+    border-radius: 8px;
+    padding: 4px;
+}
+QMenu::item {
+    padding: 8px 24px;
+    border-radius: 4px;
+    color: #e8e8f0;
+}
+QMenu::item:selected {
+    background-color: #4361ee;
+}
+
+
+/* ── Prompt Panel (Bottom) ───────────────────────────────────── */
+
+#promptPanel {
+    background-color: #13132a;
+    border-top: 1px solid #2d2d4a;
+    padding: 16px 20px;
+}
+
+#promptLabel {
+    font-size: 13px;
+    font-weight: 600;
+    color: #b0b0d0;
+    letter-spacing: 0.5px;
+}
+
+#promptInput {
+    background-color: #1a1a2e;
+    border: 2px solid #2d2d4a;
+    border-radius: 12px;
+    padding: 14px 16px;
+    color: #e8e8f0;
+    font-size: 14px;
+    line-height: 1.5;
+    selection-background-color: #4361ee;
+}
+#promptInput:hover {
+    border-color: #3a3a5e;
+}
+#promptInput:focus {
+    border-color: #4361ee;
+    background-color: #1e1e38;
+}
+
+#generateButton {
+    background: qlineargradient(x1:0, y1:0, x2:1, y2:1,
+        stop:0 #4361ee, stop:1 #7209b7);
+    border: none;
+    border-radius: 12px;
+    padding: 16px 32px;
+    color: #ffffff;
+    font-size: 16px;
+    font-weight: 700;
+    letter-spacing: 0.5px;
+}
+#generateButton:hover {
+    background: qlineargradient(x1:0, y1:0, x2:1, y2:1,
+        stop:0 #5a7bff, stop:1 #8b2fc9);
+}
+#generateButton:pressed {
+    background: qlineargradient(x1:0, y1:0, x2:1, y2:1,
+        stop:0 #3651d4, stop:1 #5e089a);
+}
+
+#generateButtonDisabled {
+    background: #2d2d4a;
+    border: none;
+    border-radius: 12px;
+    padding: 16px 32px;
+    color: #5a5a7a;
+    font-size: 16px;
+    font-weight: 700;
+}
+
+#shortcutLabel {
+    font-size: 10px;
+    color: #5a5a7a;
+}
+
+
+/* ── Gallery Panel (Right Sidebar) ───────────────────────────── */
+
+#galleryPanel {
+    background-color: #13132a;
+    border-left: 1px solid #2d2d4a;
+}
+
+#galleryHeader {
+    font-size: 16px;
+    font-weight: 700;
+    color: #e8e8f0;
+    letter-spacing: 0.5px;
+}
+
+#galleryCount {
+    font-size: 11px;
+    color: #5a5a7a;
+}
+
+#galleryScrollArea {
+    background-color: transparent;
+    border: none;
+}
+
+#galleryScrollContent {
+    background-color: transparent;
+}
+
+#galleryThumbnail {
+    background-color: #1a1a2e;
+    border: 2px solid #2d2d4a;
+    border-radius: 10px;
+    padding: 4px;
+}
+#galleryThumbnail:hover {
+    border-color: #4361ee;
+    background-color: #22223a;
+}
+
+#thumbnailInfo {
+    font-size: 10px;
+    color: #7a7a9a;
+    padding: 2px 0;
+}
+
+#clearGalleryButton {
+    background-color: transparent;
+    border: 1px solid #2d2d4a;
+    border-radius: 8px;
+    padding: 6px 12px;
+    color: #7a7a9a;
+    font-size: 11px;
+}
+#clearGalleryButton:hover {
+    border-color: #ef476f;
+    color: #ef476f;
+}
+
+
+/* ── Status Bar ──────────────────────────────────────────────── */
+
+QStatusBar {
+    background-color: #0a0a15;
+    border-top: 1px solid #1a1a2e;
+    color: #5a5a7a;
+    font-size: 11px;
+    padding: 4px 12px;
+}
+
+
+/* ── Progress Bar ────────────────────────────────────────────── */
+
+QProgressBar {
+    background-color: #1a1a2e;
+    border: none;
+    border-radius: 6px;
+    height: 12px;
+    text-align: center;
+    font-size: 10px;
+    color: #e8e8f0;
+}
+QProgressBar::chunk {
+    background: qlineargradient(x1:0, y1:0, x2:1, y2:0,
+        stop:0 #4361ee, stop:1 #7209b7);
+    border-radius: 6px;
+}
+
+
+/* ── Splash / Loading ────────────────────────────────────────── */
+
+#splashWidget {
+    background-color: #0f0f1a;
+}
+
+#splashTitle {
+    font-size: 32px;
+    font-weight: 800;
+    color: #e8e8f0;
+    letter-spacing: 1px;
+}
+
+#splashSubtitle {
+    font-size: 14px;
+    color: #7a7a9a;
+}
+
+#splashStatus {
+    font-size: 12px;
+    color: #4361ee;
+    padding: 8px;
+}
+
+
+/* ── Tooltips ────────────────────────────────────────────────── */
+
+QToolTip {
+    background-color: #22223a;
+    border: 1px solid #2d2d4a;
+    border-radius: 6px;
+    color: #e8e8f0;
+    padding: 6px 10px;
+    font-size: 12px;
+}

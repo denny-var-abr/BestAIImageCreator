@@ -1,0 +1,14 @@
+torch
+torchvision
+torchaudio
+diffusers
+transformers
+accelerate
+sentencepiece
+PySide6
+Pillow
+huggingface-hub
+
+# 4K AI upscaling
+realesrgan
+basicsr
