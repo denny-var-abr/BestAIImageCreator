@@ -12,3 +12,6 @@ huggingface-hub
 # 4K AI upscaling
 realesrgan
 basicsr
+
+# 8-bit quantization
+bitsandbytes
