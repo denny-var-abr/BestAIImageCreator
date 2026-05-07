@@ -13,5 +13,8 @@ huggingface-hub
 realesrgan
 basicsr
 
-# 8-bit quantization
-bitsandbytes
+# FP8 quantization (native Blackwell acceleration)
+torchao
+
+# torch.compile backend (Windows)
+triton-windows
