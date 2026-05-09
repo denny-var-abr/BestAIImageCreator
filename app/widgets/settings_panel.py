@@ -161,21 +161,22 @@ class SettingsPanel(QWidget):
 
         layout.addSpacing(12)
 
-        # ── 4K Upscale ──
-        layout.addWidget(self._make_label("Post-Processing"))
-        from PySide6.QtWidgets import QCheckBox
-        self.upscale_checkbox = QCheckBox("⬆  Upscale to 4K (Real-ESRGAN)")
-        self.upscale_checkbox.setObjectName("upscaleCheckbox")
-        self.upscale_checkbox.setToolTip(
-            "Uses Real-ESRGAN AI to upscale the generated image by 4x.\n"
-            "Example: 1024×1024 → 4096×4096 (near 4K quality).\n"
-            "Adds ~2-5 seconds to generation time."
-        )
-        self.upscale_checkbox.setChecked(False)
-        self.upscale_checkbox.stateChanged.connect(lambda: self.settings_changed.emit())
-        layout.addWidget(self.upscale_checkbox)
+        # ── Upscaler ──
+        layout.addWidget(self._make_label("Upscaler"))
+        self.upscaler_combo = QComboBox()
+        self.upscaler_combo.setObjectName("upscalerCombo")
+        self.upscaler_combo.addItem("None — No upscaling")
+        self.upscaler_combo.addItem("⚡ Fast (Real-ESRGAN) — ~3s")
+        self.upscaler_combo.addItem("✦ Quality (Aura-SR) — ~5s, enhanced detail")
+        self.upscaler_combo.addItem("🔥 Ultra (SUPIR) — ~2-3m, highest quality (requires massive downloads)")
+        self.upscaler_combo.setCurrentIndex(0)
+        self.upscaler_combo.currentIndexChanged.connect(lambda: self.settings_changed.emit())
+        layout.addWidget(self.upscaler_combo)
 
-        upscale_hint = QLabel("AI 4x upscale using Real-ESRGAN. Adds ~2-5s on RTX 5090.")
+        upscale_hint = QLabel(
+            "Fast: basic 4x upscale. Quality: enhances detail. "
+            "Ultra: photorealistic upscaling (unloads FLUX temporarily)."
+        )
         upscale_hint.setObjectName("settingsHint")
         upscale_hint.setWordWrap(True)
         layout.addWidget(upscale_hint)
@@ -213,7 +214,7 @@ class SettingsPanel(QWidget):
         self.steps_slider.setValue(self._defaults.num_inference_steps)
         self.guidance_slider.setValue(int(self._defaults.guidance_scale * 10))
         self.seed_input.clear()
-        self.upscale_checkbox.setChecked(False)
+        self.upscaler_combo.setCurrentIndex(0)
         self.settings_changed.emit()
 
     def set_seed_display(self, seed: int):
@@ -238,8 +239,10 @@ class SettingsPanel(QWidget):
     def get_guidance_scale(self) -> float:
         return self.guidance_value.value()
 
-    def get_upscale_enabled(self) -> bool:
-        return self.upscale_checkbox.isChecked()
+    def get_upscaler_type(self) -> str:
+        """Return the selected upscaler type: 'none', 'realesrgan', 'aura', or 'supir'."""
+        idx = self.upscaler_combo.currentIndex()
+        return ['none', 'realesrgan', 'aura', 'supir'][idx]
 
     def get_seed(self) -> int:
         text = self.seed_input.text().strip()

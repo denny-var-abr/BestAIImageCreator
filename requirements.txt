@@ -18,3 +18,8 @@ torchao
 
 # torch.compile backend (Windows)
 triton-windows
+
+# Upscaling
+realesrgan                    # Fast tier (Real-ESRGAN 4x)
+basicsr                       # Required by realesrgan
+aura-sr                       # Quality tier (Aura-SR v2, GigaGAN-based)

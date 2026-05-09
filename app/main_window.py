@@ -19,7 +19,6 @@ from app.core.config import (
     WINDOW_MIN_WIDTH, WINDOW_MIN_HEIGHT, OUTPUT_DIR
 )
 from app.core.pipeline import FluxPipelineManager
-from app.core.upscaler import Upscaler
 from app.workers.generator import GeneratorWorker, PipelineLoaderWorker, pil_to_qimage
 from app.widgets.prompt_panel import PromptPanel
 from app.widgets.image_viewer import ImageViewer
@@ -53,7 +52,6 @@ class MainWindow(QMainWindow):
 
         # Core components
         self._pipeline_manager = FluxPipelineManager()
-        self._upscaler = Upscaler()
         self._generator_worker = None
         self._loader_worker = None
         self._is_generating = False
@@ -185,12 +183,14 @@ class MainWindow(QMainWindow):
         steps = self.settings_panel.get_steps()
         guidance = self.settings_panel.get_guidance_scale()
         seed = self.settings_panel.get_seed()
+        upscaler_type = self.settings_panel.get_upscaler_type()
 
         # Set up progress bar
         self.progress_bar.setMaximum(steps)
         self.progress_bar.setValue(0)
         self.progress_bar.show()
-        self.status_label.setText(f"🎨 Generating {width}×{height} image...")
+        upscaler_info = f" + {upscaler_type} upscale" if upscaler_type != 'none' else ""
+        self.status_label.setText(f"🎨 Generating {width}×{height} image{upscaler_info}...")
 
         # Create and configure worker
         self._generator_worker = GeneratorWorker(self._pipeline_manager)
@@ -201,11 +201,15 @@ class MainWindow(QMainWindow):
             num_inference_steps=steps,
             guidance_scale=guidance,
             seed=seed,
+            upscaler_type=upscaler_type,
         )
 
         # Connect signals
         self._generator_worker.step_progress.connect(self._on_step_progress)
-        self._generator_worker.generation_finished.connect(self._on_generation_finished)
+        self._generator_worker.status_update.connect(self._on_upscale_status)
+        self._generator_worker.generation_finished.connect(
+            lambda q, s, e: self._on_generation_finished(q, s, e, upscaler_type)
+        )
         self._generator_worker.generation_error.connect(self._on_generation_error)
 
         self._generator_worker.start()
@@ -214,44 +218,12 @@ class MainWindow(QMainWindow):
         self.progress_bar.setValue(current)
         self.status_label.setText(f"🎨 Generating... Step {current}/{total}")
 
-    def _on_generation_finished(self, qimage: QImage, seed: int, elapsed: float):
+    def _on_upscale_status(self, message: str):
+        self.progress_bar.setMaximum(0)  # Indeterminate
+        self.status_label.setText(f"⬆ {message}")
+
+    def _on_generation_finished(self, qimage: QImage, seed: int, elapsed: float, upscaler_type: str = "none"):
         """Handle completed generation — display, auto-save, and add to gallery."""
-        # Check if upscaling is requested
-        upscale_enabled = self.settings_panel.get_upscale_enabled()
-
-        if upscale_enabled:
-            self.status_label.setText("⬆ Upscaling to 4K with Real-ESRGAN...")
-            self.progress_bar.setMaximum(0)  # Indeterminate
-            try:
-                # Convert QImage back to PIL for upscaling
-                from PIL import Image
-                import numpy as np
-
-                # QImage to PIL
-                qimg = qimage.convertToFormat(QImage.Format.Format_RGBA8888)
-                width = qimg.width()
-                height = qimg.height()
-                ptr = qimg.bits()
-                arr = np.frombuffer(ptr, dtype=np.uint8).reshape(height, width, 4)
-                pil_image = Image.fromarray(arr[:, :, :3])  # Drop alpha
-
-                # Upscale
-                upscaled_pil = self._upscaler.upscale(
-                    pil_image,
-                    outscale=4.0,
-                    progress_callback=lambda msg: self.status_label.setText(f"⬆ {msg}")
-                )
-
-                # Convert back to QImage
-                qimage = pil_to_qimage(upscaled_pil)
-
-                # Save the upscaled version
-                self._last_pil_image = upscaled_pil
-
-            except Exception as e:
-                logger.error(f"Upscaling failed: {e}")
-                self.status_label.setText(f"⚠️ Upscaling failed: {e} — showing original image")
-
         # Display in viewer
         self.image_viewer.display_image(qimage, seed)
 
@@ -275,6 +247,18 @@ class MainWindow(QMainWindow):
         # Reset state
         self._is_generating = False
         self.prompt_panel.set_generating(False)
+
+        # If we used SUPIR, FLUX was unloaded to fit it in VRAM. We need to reload it.
+        if upscaler_type == "supir":
+            self.status_label.setText("♻️ Reloading FLUX model to VRAM...")
+            self.prompt_panel.set_generating(True)
+            self._is_generating = True
+            
+            from app.workers.generator import PipelineReloadWorker
+            self._loader_worker = PipelineReloadWorker(self._pipeline_manager)
+            self._loader_worker.status_update.connect(self._on_load_status)
+            self._loader_worker.finished_loading.connect(self._on_load_finished)
+            self._loader_worker.start()
 
     def _on_generation_error(self, error_msg: str):
         """Handle generation errors."""
@@ -310,5 +294,4 @@ class MainWindow(QMainWindow):
             self._loader_worker.wait(3000)
 
         self._pipeline_manager.unload()
-        self._upscaler.unload()
         super().closeEvent(event)
