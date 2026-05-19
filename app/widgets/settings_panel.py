@@ -8,8 +8,9 @@ from PySide6.QtWidgets import (
     QPushButton, QFrame, QSizePolicy, QLineEdit
 )
 from PySide6.QtCore import Qt, Signal
+from PySide6.QtGui import QIntValidator
 
-from app.core.config import GenerationConfig
+from app.core.config import GenerationConfig, UPSCALE_TARGETS, UPSCALE_TARGET_DEFAULT, SUPIR_DEFAULT_STEPS
 
 
 class SettingsDivider(QFrame):
@@ -57,7 +58,7 @@ class SettingsPanel(QWidget):
         self.resolution_combo.setObjectName("resolutionCombo")
         for label in self._defaults.RESOLUTION_LABELS:
             self.resolution_combo.addItem(label)
-        self.resolution_combo.setCurrentIndex(2)  # Default: 1024x1024
+        self.resolution_combo.setCurrentIndex(3)  # Default: 1280x720 Landscape 16:9
         self.resolution_combo.currentIndexChanged.connect(lambda: self.settings_changed.emit())
         layout.addWidget(self.resolution_combo)
 
@@ -141,6 +142,7 @@ class SettingsPanel(QWidget):
         self.seed_input.setObjectName("seedInput")
         self.seed_input.setPlaceholderText("Random")
         self.seed_input.setFixedWidth(120)
+        self.seed_input.setValidator(QIntValidator(0, 2147483647))  # Non-negative integers only
 
         self.random_seed_btn = QPushButton("🎲")
         self.random_seed_btn.setObjectName("randomSeedButton")
@@ -166,20 +168,71 @@ class SettingsPanel(QWidget):
         self.upscaler_combo = QComboBox()
         self.upscaler_combo.setObjectName("upscalerCombo")
         self.upscaler_combo.addItem("None — No upscaling")
-        self.upscaler_combo.addItem("⚡ Fast (Real-ESRGAN) — ~3s")
-        self.upscaler_combo.addItem("✦ Quality (Aura-SR) — ~5s, enhanced detail")
-        self.upscaler_combo.addItem("🔥 Ultra (SUPIR) — ~2-3m, highest quality (requires massive downloads)")
+        self.upscaler_combo.addItem("⚡ Fast (Real-ESRGAN)")
+        self.upscaler_combo.addItem("✦ Quality (Aura-SR) — enhanced detail")
+        self.upscaler_combo.addItem("🔥 Ultra (SUPIR) — highest quality")
         self.upscaler_combo.setCurrentIndex(0)
-        self.upscaler_combo.currentIndexChanged.connect(lambda: self.settings_changed.emit())
+        self.upscaler_combo.currentIndexChanged.connect(self._on_upscaler_changed)
         layout.addWidget(self.upscaler_combo)
 
         upscale_hint = QLabel(
-            "Fast: basic 4x upscale. Quality: enhances detail. "
+            "Fast: basic upscale. Quality: enhances detail. "
             "Ultra: photorealistic upscaling (unloads FLUX temporarily)."
         )
         upscale_hint.setObjectName("settingsHint")
         upscale_hint.setWordWrap(True)
         layout.addWidget(upscale_hint)
+
+        # ── Upscale Target Resolution (visible when upscaler != None) ──
+        self.upscale_target_label = self._make_label("Target Resolution")
+        layout.addWidget(self.upscale_target_label)
+        self.upscale_target_combo = QComboBox()
+        self.upscale_target_combo.setObjectName("upscaleTargetCombo")
+        for label, _ in UPSCALE_TARGETS:
+            self.upscale_target_combo.addItem(label)
+        self.upscale_target_combo.setCurrentIndex(UPSCALE_TARGET_DEFAULT)
+        self.upscale_target_combo.currentIndexChanged.connect(lambda: self.settings_changed.emit())
+        layout.addWidget(self.upscale_target_combo)
+
+        target_hint = QLabel("Output resolution after upscaling")
+        target_hint.setObjectName("settingsHint")
+        target_hint.setWordWrap(True)
+        self.upscale_target_hint = target_hint
+        layout.addWidget(target_hint)
+
+        # ── SUPIR Quality Steps (visible only when SUPIR is selected) ──
+        self.supir_steps_label = self._make_label("SUPIR Quality")
+        layout.addWidget(self.supir_steps_label)
+        supir_steps_row = QHBoxLayout()
+        self.supir_steps_slider = QSlider(Qt.Orientation.Horizontal)
+        self.supir_steps_slider.setObjectName("supirStepsSlider")
+        self.supir_steps_slider.setMinimum(10)
+        self.supir_steps_slider.setMaximum(50)
+        self.supir_steps_slider.setValue(SUPIR_DEFAULT_STEPS)
+
+        self.supir_steps_value = QSpinBox()
+        self.supir_steps_value.setObjectName("supirStepsSpinBox")
+        self.supir_steps_value.setMinimum(10)
+        self.supir_steps_value.setMaximum(50)
+        self.supir_steps_value.setValue(SUPIR_DEFAULT_STEPS)
+        self.supir_steps_value.setFixedWidth(60)
+
+        self.supir_steps_slider.valueChanged.connect(self.supir_steps_value.setValue)
+        self.supir_steps_value.valueChanged.connect(self.supir_steps_slider.setValue)
+        self.supir_steps_slider.valueChanged.connect(lambda: self.settings_changed.emit())
+
+        supir_steps_row.addWidget(self.supir_steps_slider)
+        supir_steps_row.addWidget(self.supir_steps_value)
+        layout.addLayout(supir_steps_row)
+
+        supir_steps_hint = QLabel("More steps = higher quality, much slower. 25 is recommended.")
+        supir_steps_hint.setObjectName("settingsHint")
+        supir_steps_hint.setWordWrap(True)
+        self.supir_steps_hint = supir_steps_hint
+        layout.addWidget(supir_steps_hint)
+
+        # Set initial visibility (upscaler = None)
+        self._on_upscaler_changed()
 
         layout.addSpacing(16)
         layout.addWidget(SettingsDivider())
@@ -209,12 +262,33 @@ class SettingsPanel(QWidget):
         self.seed_input.clear()
         self.settings_changed.emit()
 
+    def _on_upscaler_changed(self):
+        """Toggle visibility of upscaler sub-settings based on selection."""
+        idx = self.upscaler_combo.currentIndex()
+        has_upscaler = idx > 0
+        is_supir = idx == 3
+
+        # Target resolution: visible when any upscaler is selected
+        self.upscale_target_label.setVisible(has_upscaler)
+        self.upscale_target_combo.setVisible(has_upscaler)
+        self.upscale_target_hint.setVisible(has_upscaler)
+
+        # SUPIR steps: visible only for SUPIR
+        self.supir_steps_label.setVisible(is_supir)
+        self.supir_steps_slider.setVisible(is_supir)
+        self.supir_steps_value.setVisible(is_supir)
+        self.supir_steps_hint.setVisible(is_supir)
+
+        self.settings_changed.emit()
+
     def _reset_defaults(self):
-        self.resolution_combo.setCurrentIndex(2)
+        self.resolution_combo.setCurrentIndex(3)
         self.steps_slider.setValue(self._defaults.num_inference_steps)
         self.guidance_slider.setValue(int(self._defaults.guidance_scale * 10))
         self.seed_input.clear()
         self.upscaler_combo.setCurrentIndex(0)
+        self.upscale_target_combo.setCurrentIndex(UPSCALE_TARGET_DEFAULT)
+        self.supir_steps_slider.setValue(SUPIR_DEFAULT_STEPS)
         self.settings_changed.emit()
 
     def set_seed_display(self, seed: int):
@@ -243,6 +317,15 @@ class SettingsPanel(QWidget):
         """Return the selected upscaler type: 'none', 'realesrgan', 'aura', or 'supir'."""
         idx = self.upscaler_combo.currentIndex()
         return ['none', 'realesrgan', 'aura', 'supir'][idx]
+
+    def get_upscale_target(self) -> tuple:
+        """Return the target (width, height) for upscaling."""
+        idx = self.upscale_target_combo.currentIndex()
+        return UPSCALE_TARGETS[idx][1]
+
+    def get_supir_steps(self) -> int:
+        """Return the number of SUPIR diffusion steps."""
+        return self.supir_steps_value.value()
 
     def get_seed(self) -> int:
         text = self.seed_input.text().strip()

@@ -89,7 +89,7 @@ class GeneratorWorker(QThread):
     generation_started = Signal()
     step_progress = Signal(int, int)     # (current_step, total_steps)
     status_update = Signal(str)          # status text for upscaling phase
-    generation_finished = Signal(object, int, float)  # (QImage, seed, elapsed_seconds)
+    generation_finished = Signal(object, object, float)  # (QImage, seed, elapsed_seconds)
     generation_error = Signal(str)       # error message
 
     def __init__(self, pipeline_manager: FluxPipelineManager, parent=None):
@@ -105,7 +105,9 @@ class GeneratorWorker(QThread):
         self.guidance_scale = 3.5
         self.max_sequence_length = 512
         self.seed = -1
-        self.upscaler_type = "none"  # 'none', 'realesrgan', 'aura'
+        self.upscaler_type = "none"  # 'none', 'realesrgan', 'aura', 'supir'
+        self.upscale_target = (1920, 1080)  # Target output resolution
+        self.supir_steps = 25  # SUPIR diffusion steps
 
     def configure(
         self,
@@ -117,6 +119,8 @@ class GeneratorWorker(QThread):
         max_sequence_length: int = 512,
         seed: int = -1,
         upscaler_type: str = "none",
+        upscale_target: tuple = (1920, 1080),
+        supir_steps: int = 25,
     ):
         """Configure the generation parameters before starting the thread."""
         self._mutex.lock()
@@ -128,29 +132,49 @@ class GeneratorWorker(QThread):
         self.max_sequence_length = max_sequence_length
         self.seed = seed
         self.upscaler_type = upscaler_type
+        self.upscale_target = upscale_target
+        self.supir_steps = supir_steps
         self._mutex.unlock()
 
-    def _upscale_image(self, pil_image: Image.Image, upscaler_type: str, prompt: str) -> Image.Image:
+    def _upscale_image(self, pil_image: Image.Image, upscaler_type: str, prompt: str,
+                       upscale_target: tuple = (1920, 1080), supir_steps: int = 25) -> Image.Image:
         """
         Upscale the generated image using the selected upscaler.
 
-        Both Aura-SR and Real-ESRGAN preserve the exact aspect ratio of the input image.
-        SUPIR handles its own padding/cropping to preserve aspect ratio.
+        Calculates the upscale factor dynamically from the target resolution
+        instead of using a fixed multiplier.
 
         Args:
             pil_image: The generated image from FLUX.
             upscaler_type: 'realesrgan', 'aura', or 'supir'.
             prompt: Text prompt used for generation (SUPIR uses this).
+            upscale_target: Target (width, height) for the output.
+            supir_steps: Number of SUPIR diffusion steps.
 
         Returns:
             Upscaled PIL Image.
         """
+        # Calculate the upscale factor needed to reach the target resolution
+        target_w, target_h = upscale_target
+        scale_w = target_w / pil_image.width
+        scale_h = target_h / pil_image.height
+        outscale = max(scale_w, scale_h)
+
+        # Skip if already at or above target
+        if outscale <= 1.05:  # 5% tolerance
+            logger.info(f"Image already at target resolution ({pil_image.width}x{pil_image.height}), skipping upscale")
+            return pil_image
+
+        target_label = f"{target_w}×{target_h}"
+        logger.info(f"Upscaling {pil_image.width}x{pil_image.height} → {target_label} (scale={outscale:.2f}x)")
+
         if upscaler_type == "realesrgan":
             from app.core.upscaler import Upscaler
             upscaler = Upscaler()
+            self.status_update.emit(f"Upscaling to {target_label} (Real-ESRGAN)...")
             result = upscaler.upscale(
                 pil_image,
-                outscale=4.0,
+                outscale=outscale,
                 progress_callback=lambda msg: self.status_update.emit(msg),
             )
             upscaler.unload()
@@ -159,27 +183,40 @@ class GeneratorWorker(QThread):
         elif upscaler_type == "aura":
             from app.core.aura_upscaler import AuraUpscaler
             upscaler = AuraUpscaler()
+            self.status_update.emit(f"Upscaling to {target_label} (Aura-SR)...")
             result = upscaler.upscale(
                 pil_image,
-                outscale=4.0,
+                outscale=outscale,
                 progress_callback=lambda msg: self.status_update.emit(msg),
             )
             upscaler.unload()
             return result
             
         elif upscaler_type == "supir":
+            import gc
+            import torch
             from app.core.supir_upscaler import SupirUpscaler
             upscaler = SupirUpscaler()
-            
-            # SUPIR needs ~10-12GB of VRAM, so we MUST unload FLUX first
+
+            # SUPIR needs ~10-12GB of VRAM — FLUX (~17GB) must be fully unloaded first
             self.status_update.emit("Unloading FLUX to free VRAM for SUPIR...")
             self._pipeline_manager.unload()
-            
+
+            # Triple VRAM barrier: ensure GPU memory is fully released before subprocess
+            gc.collect()
+            if torch.cuda.is_available():
+                torch.cuda.synchronize()
+                torch.cuda.empty_cache()
+                vram_after = torch.cuda.memory_allocated(0) / (1024 ** 3)
+                logger.info(f"VRAM after FLUX unload: {vram_after:.2f} GB (target: ~0)")
+
+            self.status_update.emit(f"SUPIR upscale to {target_label} ({supir_steps} steps)...")
             result = upscaler.upscale(
                 pil_image,
-                outscale=4.0,
+                outscale=outscale,
                 progress_callback=lambda msg: self.status_update.emit(msg),
-                prompt=prompt
+                prompt=prompt,
+                steps=supir_steps,
             )
             return result
 
@@ -200,10 +237,16 @@ class GeneratorWorker(QThread):
             max_seq = self.max_sequence_length
             seed = self.seed
             upscaler_type = self.upscaler_type
+            upscale_target = self.upscale_target
+            supir_steps = self.supir_steps
             self._mutex.unlock()
 
             if not prompt.strip():
                 self.generation_error.emit("Prompt cannot be empty.")
+                return
+
+            # Check for cancellation before starting heavy work
+            if self.isInterruptionRequested():
                 return
 
             logger.info(f"Starting generation: '{prompt[:80]}...'")
@@ -220,10 +263,18 @@ class GeneratorWorker(QThread):
                 progress_callback=lambda step, total: self.step_progress.emit(step, total),
             )
 
+            # Check for cancellation before upscaling
+            if self.isInterruptionRequested():
+                return
+
             # Upscale if requested
             if upscaler_type != "none":
                 self.status_update.emit(f"Starting {upscaler_type} upscale...")
-                pil_image = self._upscale_image(pil_image, upscaler_type, prompt)
+                pil_image = self._upscale_image(
+                    pil_image, upscaler_type, prompt,
+                    upscale_target=upscale_target,
+                    supir_steps=supir_steps,
+                )
 
             elapsed = time.time() - start_time
 

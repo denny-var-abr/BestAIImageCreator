@@ -110,8 +110,8 @@ QScrollBar::sub-line:horizontal {
     margin: 4px 0;
 }
 
-/* Combo Box */
-#resolutionCombo {
+/* Combo Boxes */
+#resolutionCombo, #upscalerCombo {
     background-color: #1a1a2e;
     border: 1px solid #2d2d4a;
     border-radius: 8px;
@@ -119,14 +119,14 @@ QScrollBar::sub-line:horizontal {
     color: #e8e8f0;
     font-size: 12px;
 }
-#resolutionCombo:hover {
+#resolutionCombo:hover, #upscalerCombo:hover {
     border-color: #4361ee;
 }
-#resolutionCombo::drop-down {
+#resolutionCombo::drop-down, #upscalerCombo::drop-down {
     border: none;
     padding-right: 12px;
 }
-#resolutionCombo QAbstractItemView {
+#resolutionCombo QAbstractItemView, #upscalerCombo QAbstractItemView {
     background-color: #1a1a2e;
     border: 1px solid #2d2d4a;
     border-radius: 8px;

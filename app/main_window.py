@@ -55,7 +55,6 @@ class MainWindow(QMainWindow):
         self._generator_worker = None
         self._loader_worker = None
         self._is_generating = False
-        self._last_pil_image = None  # Store PIL image for upscaling/saving
 
         self._setup_ui()
         self._connect_signals()
@@ -147,6 +146,7 @@ class MainWindow(QMainWindow):
         if success:
             self.status_label.setText(f"✅ {message} — Ready to generate!")
             self.prompt_panel.set_generating(False)
+            self._is_generating = False
 
             # Show GPU info in settings
             self.settings_panel.set_gpu_info(
@@ -184,15 +184,40 @@ class MainWindow(QMainWindow):
         guidance = self.settings_panel.get_guidance_scale()
         seed = self.settings_panel.get_seed()
         upscaler_type = self.settings_panel.get_upscaler_type()
+        upscale_target = self.settings_panel.get_upscale_target()
+        supir_steps = self.settings_panel.get_supir_steps()
 
         # Set up progress bar
         self.progress_bar.setMaximum(steps)
         self.progress_bar.setValue(0)
         self.progress_bar.show()
+        
+        # Create and configure worker
         upscaler_info = f" + {upscaler_type} upscale" if upscaler_type != 'none' else ""
         self.status_label.setText(f"🎨 Generating {width}×{height} image{upscaler_info}...")
 
-        # Create and configure worker
+        # Intercept SUPIR generation if models are missing
+        if upscaler_type == "supir":
+            from app.core.supir_upscaler import SupirUpscaler
+            temp_upscaler = SupirUpscaler()
+            if not temp_upscaler.is_available():
+                from app.widgets.supir_download_dialog import SupirDownloadDialog
+                dialog = SupirDownloadDialog(self)
+                if dialog.exec():
+                    # Accepted. Verify again just in case.
+                    if not temp_upscaler.is_available():
+                        self.status_label.setText("❌ SUPIR environment still not available.")
+                        self._is_generating = False
+                        self.prompt_panel.set_generating(False)
+                        return
+                else:
+                    # Cancelled by user
+                    self._is_generating = False
+                    self.prompt_panel.set_generating(False)
+                    self.status_label.setText("Generation cancelled.")
+                    return
+
+        # Start generator worker
         self._generator_worker = GeneratorWorker(self._pipeline_manager)
         self._generator_worker.configure(
             prompt=prompt,
@@ -202,6 +227,8 @@ class MainWindow(QMainWindow):
             guidance_scale=guidance,
             seed=seed,
             upscaler_type=upscaler_type,
+            upscale_target=upscale_target,
+            supir_steps=supir_steps,
         )
 
         # Connect signals
@@ -222,8 +249,9 @@ class MainWindow(QMainWindow):
         self.progress_bar.setMaximum(0)  # Indeterminate
         self.status_label.setText(f"⬆ {message}")
 
-    def _on_generation_finished(self, qimage: QImage, seed: int, elapsed: float, upscaler_type: str = "none"):
+    def _on_generation_finished(self, qimage: QImage, seed, elapsed: float, upscaler_type: str = "none"):
         """Handle completed generation — display, auto-save, and add to gallery."""
+        seed = int(seed)  # Ensure int after object-type signal transport
         # Display in viewer
         self.image_viewer.display_image(qimage, seed)
 
@@ -263,10 +291,19 @@ class MainWindow(QMainWindow):
     def _on_generation_error(self, error_msg: str):
         """Handle generation errors."""
         self.progress_bar.hide()
-        self.status_label.setText(f"❌ {error_msg}")
-        self._is_generating = False
-        self.prompt_panel.set_generating(False)
         logger.error(f"Generation error: {error_msg}")
+
+        if not self._pipeline_manager.is_loaded:
+            self.status_label.setText(f"❌ {error_msg} ♻️ Reloading FLUX model...")
+            from app.workers.generator import PipelineReloadWorker
+            self._loader_worker = PipelineReloadWorker(self._pipeline_manager)
+            self._loader_worker.status_update.connect(self._on_load_status)
+            self._loader_worker.finished_loading.connect(self._on_load_finished)
+            self._loader_worker.start()
+        else:
+            self.status_label.setText(f"❌ {error_msg}")
+            self._is_generating = False
+            self.prompt_panel.set_generating(False)
 
     # ── Gallery Selection ────────────────────────────────────────
 
@@ -286,12 +323,15 @@ class MainWindow(QMainWindow):
 
     def closeEvent(self, event):
         """Clean up resources on window close."""
+        # Request cooperative interruption (checked in worker run loops)
         if self._generator_worker and self._generator_worker.isRunning():
+            self._generator_worker.requestInterruption()
             self._generator_worker.quit()
-            self._generator_worker.wait(3000)
+            self._generator_worker.wait(5000)
         if self._loader_worker and self._loader_worker.isRunning():
+            self._loader_worker.requestInterruption()
             self._loader_worker.quit()
-            self._loader_worker.wait(3000)
+            self._loader_worker.wait(5000)
 
         self._pipeline_manager.unload()
         super().closeEvent(event)

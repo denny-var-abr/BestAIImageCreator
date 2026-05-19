@@ -36,5 +36,13 @@ desktop.ini
 *.pt
 *.ckpt
 
+# SUPIR isolated environment and models
+vendor/SUPIR/venv_supir/
+vendor/SUPIR/models/
+vendor/SUPIR/download_models.py
+vendor/SUPIR/generate_ckpt_paths.py
+.tempmediaStorage/
+
 # Byte-compiled
 *.pyc
+

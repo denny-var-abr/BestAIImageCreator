@@ -50,8 +50,8 @@ class GenerationConfig:
     RESOLUTION_LABELS: list = field(default_factory=lambda: [
         "512 × 512  (Square)",
         "768 × 768  (Square)",
-        "1024 × 1024  (Square, Default)",
-        "1280 × 720  (Landscape 16:9)",
+        "1024 × 1024  (Square)",
+        "1280 × 720  (Landscape 16:9, Default)",
         "1024 × 768  (Landscape 4:3)",
         "768 × 1024  (Portrait 3:4)",
         "1280 × 1280  (Large Square)",
@@ -66,3 +66,19 @@ APP_VERSION = "1.0.0"
 APP_DISPLAY_NAME = "Best AI Image Creator"
 WINDOW_MIN_WIDTH = 1280
 WINDOW_MIN_HEIGHT = 800
+
+# ── Gallery ───────────────────────────────────────────────────────────────────
+MAX_GALLERY_SIZE = 50  # Maximum number of images kept in session history
+
+# ── Upscaler Configuration ────────────────────────────────────────────────────
+# Target output resolutions for upscaling (label -> (width, height))
+UPSCALE_TARGETS = [
+    ("2K (1920×1080)", (1920, 1080)),
+    ("4K (3840×2160)", (3840, 2160)),
+]
+UPSCALE_TARGET_DEFAULT = 0  # Index into UPSCALE_TARGETS (2K)
+
+# SUPIR-specific defaults
+SUPIR_DEFAULT_STEPS = 25    # 25 is the sweet spot; 50 is overkill
+SUPIR_DEFAULT_CFG = 4.0
+SUPIR_TIMEOUT_SECONDS = 900  # 15 minutes — 4K upscale can take 10+ min

@@ -237,13 +237,26 @@ class FluxPipelineManager:
         return image, seed
 
     def unload(self):
-        """Unload the pipeline and free VRAM."""
+        """
+        Unload the pipeline and free VRAM.
+
+        Uses torch.cuda.synchronize() to ensure all pending GPU operations
+        complete before freeing memory. This is critical when handing off
+        VRAM to an external process (e.g. SUPIR subprocess).
+        """
         if self._pipe is not None:
             del self._pipe
             self._pipe = None
             self._is_loaded = False
             self._is_compiled = False
             if self._device == "cuda":
+                torch.cuda.synchronize()
                 torch.cuda.empty_cache()
             gc.collect()
-            logger.info("Pipeline unloaded and VRAM freed.")
+
+            # Log VRAM state after cleanup
+            if self._device == "cuda":
+                vram_after = torch.cuda.memory_allocated(0) / (1024 ** 3)
+                logger.info(f"Pipeline unloaded. VRAM after cleanup: {vram_after:.2f} GB")
+            else:
+                logger.info("Pipeline unloaded and VRAM freed.")

@@ -13,6 +13,15 @@ from PySide6.QtGui import QPixmap, QImage, QPainter, QAction
 
 from app.core.config import OUTPUT_DIR
 
+# Map file extensions to Qt image format strings
+_EXT_TO_FORMAT = {
+    ".png": "PNG",
+    ".jpg": "JPEG",
+    ".jpeg": "JPEG",
+    ".bmp": "BMP",
+    ".webp": "WEBP",
+}
+
 
 class ImageViewer(QWidget):
     """
@@ -28,8 +37,8 @@ class ImageViewer(QWidget):
         super().__init__(parent)
         self.setObjectName("imageViewer")
         self._current_pixmap = None
+        self._current_qimage = None  # Original full-res QImage for DPI-safe saving
         self._current_seed = None
-        self._pil_image = None
         self._setup_ui()
 
     def _setup_ui(self):
@@ -73,6 +82,7 @@ class ImageViewer(QWidget):
 
     def display_image(self, qimage: QImage, seed: int = None):
         """Display a generated QImage in the viewer."""
+        self._current_qimage = qimage  # Keep original for DPI-safe saving
         self._current_pixmap = QPixmap.fromImage(qimage)
         self._current_seed = seed
         self._update_display()
@@ -120,8 +130,8 @@ class ImageViewer(QWidget):
         menu.exec(self.mapToGlobal(pos))
 
     def save_image(self) -> str:
-        """Auto-save the current image to the output directory."""
-        if self._current_pixmap is None:
+        """Auto-save the current image to the output directory at full resolution."""
+        if self._current_qimage is None:
             return ""
 
         timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
@@ -129,13 +139,14 @@ class ImageViewer(QWidget):
         filename = f"flux_{timestamp}{seed_str}.png"
         filepath = str(OUTPUT_DIR / filename)
 
-        self._current_pixmap.save(filepath, "PNG")
+        # Save from QImage (not QPixmap) to avoid DPI scaling on High-DPI displays
+        self._current_qimage.save(filepath, "PNG")
         self.image_saved.emit(filepath)
         return filepath
 
     def save_image_as(self):
-        """Save with a file dialog."""
-        if self._current_pixmap is None:
+        """Save with a file dialog, inferring format from the chosen extension."""
+        if self._current_qimage is None:
             return
 
         timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
@@ -148,15 +159,17 @@ class ImageViewer(QWidget):
             "PNG Files (*.png);;JPEG Files (*.jpg);;All Files (*)",
         )
         if filepath:
-            self._current_pixmap.save(filepath)
+            ext = os.path.splitext(filepath)[1].lower()
+            fmt = _EXT_TO_FORMAT.get(ext, "PNG")
+            self._current_qimage.save(filepath, fmt)
             self.image_saved.emit(filepath)
 
     def copy_to_clipboard(self):
-        """Copy the current image to the system clipboard."""
-        if self._current_pixmap is None:
+        """Copy the current full-resolution image to the system clipboard."""
+        if self._current_qimage is None:
             return
         clipboard = QApplication.clipboard()
-        clipboard.setPixmap(self._current_pixmap)
+        clipboard.setImage(self._current_qimage)
 
     def has_image(self) -> bool:
-        return self._current_pixmap is not None
+        return self._current_qimage is not None

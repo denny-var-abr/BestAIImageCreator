@@ -1,3 +1,4 @@
+# Core generation pipeline
 torch
 torchvision
 torchaudio
@@ -5,13 +6,11 @@ diffusers
 transformers
 accelerate
 sentencepiece
-PySide6
-Pillow
 huggingface-hub
+Pillow
 
-# 4K AI upscaling
-realesrgan
-basicsr
+# Desktop UI
+PySide6
 
 # FP8 quantization (native Blackwell acceleration)
 torchao
@@ -19,7 +18,7 @@ torchao
 # torch.compile backend (Windows)
 triton-windows
 
-# Upscaling
+# AI upscaling
 realesrgan                    # Fast tier (Real-ESRGAN 4x)
 basicsr                       # Required by realesrgan
 aura-sr                       # Quality tier (Aura-SR v2, GigaGAN-based)

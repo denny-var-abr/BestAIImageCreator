@@ -13,42 +13,54 @@ Usage:
 # that was removed in newer versions. This shim maps the old path to the new one.
 import sys
 import types
-import torchvision.transforms.functional as _tvf
-_compat = types.ModuleType("torchvision.transforms.functional_tensor")
-_compat.rgb_to_grayscale = _tvf.rgb_to_grayscale
-sys.modules["torchvision.transforms.functional_tensor"] = _compat
+try:
+    import torchvision.transforms.functional as _tvf
+    _compat = types.ModuleType("torchvision.transforms.functional_tensor")
+    _compat.rgb_to_grayscale = _tvf.rgb_to_grayscale
+    sys.modules["torchvision.transforms.functional_tensor"] = _compat
+except ImportError:
+    pass  # torchvision not yet installed; shim will be applied when upscaler loads
 # ──────────────────────────────────────────────────────────────────────────────
 
-import os
 import logging
-from pathlib import Path
 
-from PySide6.QtWidgets import QApplication, QSplashScreen, QLabel, QVBoxLayout, QWidget, QProgressBar
+from PySide6.QtWidgets import QApplication, QLabel, QVBoxLayout, QWidget, QProgressBar
 from PySide6.QtCore import Qt, QTimer
-from PySide6.QtGui import QFont, QColor, QPalette, QIcon
 
-from app.core.config import APP_DISPLAY_NAME, APP_VERSION, ASSETS_DIR, APP_ROOT
+from app.core.config import APP_DISPLAY_NAME, APP_VERSION, APP_ROOT
 from app.main_window import MainWindow
 
 
 def setup_logging():
-    """Configure application logging."""
+    """Configure application logging with rotation to prevent unbounded growth."""
+    from logging.handlers import RotatingFileHandler
+
     log_dir = APP_ROOT / "logs"
     log_dir.mkdir(exist_ok=True)
 
+    formatter = logging.Formatter("%(asctime)s [%(levelname)s] %(name)s: %(message)s")
+
+    # Rotating file handler: max 5 MB per file, keep 3 backups
+    file_handler = RotatingFileHandler(
+        log_dir / "app.log",
+        maxBytes=5 * 1024 * 1024,
+        backupCount=3,
+        encoding="utf-8",
+    )
+    file_handler.setFormatter(formatter)
+
+    stream_handler = logging.StreamHandler()
+    stream_handler.setFormatter(formatter)
+
     logging.basicConfig(
         level=logging.INFO,
-        format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
-        handlers=[
-            logging.FileHandler(log_dir / "app.log", encoding="utf-8"),
-            logging.StreamHandler(),
-        ],
+        handlers=[file_handler, stream_handler],
     )
 
 
 def load_stylesheet() -> str:
     """Load the QSS theme stylesheet."""
-    theme_path = Path(__file__).parent / "app" / "styles" / "theme.qss"
+    theme_path = APP_ROOT / "app" / "styles" / "theme.qss"
     if theme_path.exists():
         return theme_path.read_text(encoding="utf-8")
     return ""
@@ -116,6 +128,11 @@ class SplashWidget(QWidget):
             y = (geo.height() - self.height()) // 2
             self.move(x, y)
 
+    def showEvent(self, event):
+        """Re-center when shown, ensuring screen geometry is available."""
+        super().showEvent(event)
+        self._center_on_screen()
+
     def set_status(self, text: str):
         self.status_label.setText(text)
 
@@ -126,8 +143,11 @@ def main():
     logger = logging.getLogger(__name__)
     logger.info(f"Starting {APP_DISPLAY_NAME} v{APP_VERSION}")
 
-    # High DPI support
-    os.environ["QT_ENABLE_HIGHDPI_SCALING"] = "1"
+    # Qt6/PySide6 has high-DPI scaling always enabled.
+    # Use PassThrough rounding for crisp rendering on fractional-scale displays.
+    QApplication.setHighDpiScaleFactorRoundingPolicy(
+        Qt.HighDpiScaleFactorRoundingPolicy.PassThrough
+    )
 
     app = QApplication(sys.argv)
     app.setApplicationName(APP_DISPLAY_NAME)

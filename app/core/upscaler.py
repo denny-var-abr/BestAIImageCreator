@@ -6,24 +6,13 @@ Runs on CUDA for fast inference (~2-5 seconds on RTX 5090).
 """
 
 import gc
-import sys
-import types
 import torch
 import logging
 import numpy as np
 from PIL import Image
 from typing import Optional
 
-# ── Compatibility shim for BasicSR ────────────────────────────────────────────
-# BasicSR imports from a deprecated torchvision module removed in newer versions.
-if "torchvision.transforms.functional_tensor" not in sys.modules:
-    try:
-        import torchvision.transforms.functional as _tvf
-        _compat = types.ModuleType("torchvision.transforms.functional_tensor")
-        _compat.rgb_to_grayscale = _tvf.rgb_to_grayscale
-        sys.modules["torchvision.transforms.functional_tensor"] = _compat
-    except Exception:
-        pass
+# Note: The torchvision compatibility shim for BasicSR is applied in main.py
 
 logger = logging.getLogger(__name__)
 

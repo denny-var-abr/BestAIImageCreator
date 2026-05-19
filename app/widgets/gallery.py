@@ -11,6 +11,8 @@ from PySide6.QtWidgets import (
 from PySide6.QtCore import Qt, Signal, QSize
 from PySide6.QtGui import QPixmap, QImage, QCursor
 
+from app.core.config import MAX_GALLERY_SIZE
+
 
 class GalleryThumbnail(QFrame):
     """A single thumbnail in the gallery."""
@@ -116,7 +118,17 @@ class Gallery(QWidget):
         layout.addWidget(self.clear_btn)
 
     def add_image(self, qimage: QImage, seed: int = None, elapsed: float = None):
-        """Add a generated image to the gallery."""
+        """Add a generated image to the gallery, evicting the oldest if at capacity."""
+        # Evict oldest entry if at capacity to prevent unbounded memory growth
+        if len(self._images) >= MAX_GALLERY_SIZE:
+            oldest_thumb = self._thumbnails.pop(0)
+            self.scroll_layout.removeWidget(oldest_thumb)
+            oldest_thumb.deleteLater()
+            self._images.pop(0)
+            # Re-index remaining thumbnails
+            for i, thumb in enumerate(self._thumbnails):
+                thumb.index = i
+
         pixmap = QPixmap.fromImage(qimage)
         index = len(self._images)
         self._images.append((qimage, seed, elapsed))
